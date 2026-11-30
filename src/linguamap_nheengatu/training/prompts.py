@@ -35,7 +35,9 @@ def encode_supervised_example(
     Qwen's chat template is used both for the prompt-only and complete sequence.
     Requiring an identical prefix protects training from template drift.
     """
-    common = {"tokenize": True, "enable_thinking": False}
+    # Transformers 5 returns a BatchEncoding by default; requesting the raw
+    # token list keeps prefix comparison stable across supported versions.
+    common = {"tokenize": True, "return_dict": False, "enable_thinking": False}
     prompt_ids = tokenizer.apply_chat_template(
         translation_messages(source), add_generation_prompt=True, **common
     )
