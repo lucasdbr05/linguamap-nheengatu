@@ -1,0 +1,15 @@
+experiment:
+  name: selective_lora_confirmation
+  seeds: [13, 42, 101]
+  conditions:
+    - name: base
+      last_layers: 0
+    - name: lora_all
+      last_layers: 36
+    - name: lora_selected
+      last_layers: best_from_ablation
+    - name: lora_last_25_percent
+      last_layers: 9
+    - name: lora_last_50_percent
+      last_layers: 18
+

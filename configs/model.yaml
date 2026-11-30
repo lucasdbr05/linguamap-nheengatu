@@ -1,0 +1,31 @@
+model:
+  name_or_path: Qwen/Qwen3-4B
+  num_hidden_layers: 36
+  max_length: 512
+  enable_thinking: false
+  quantization:
+    load_in_4bit: true
+    quant_type: nf4
+    compute_dtype: bfloat16
+    use_double_quant: true
+
+lora:
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  bias: none
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+training:
+  learning_rate: 0.0002
+  effective_batch_size: 32
+  gradient_checkpointing: true
+  seeds: [13, 42, 101]
+

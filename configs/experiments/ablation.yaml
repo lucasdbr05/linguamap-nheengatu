@@ -1,0 +1,8 @@
+experiment:
+  name: selective_lora_ablation
+  seed: 13
+  last_layers: [1, 2, 3, 4, 5]
+  epochs: [1, 2, 3, 4, 5]
+  selection_metric: macro_chrf_pp
+  tie_breaker_metric: macro_spbleu
+
