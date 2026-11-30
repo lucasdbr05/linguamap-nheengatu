@@ -6,12 +6,12 @@ __pycache__/
 htmlcov/
 
 # Downloaded corpora and generated artifacts
-data/
-artifacts/
-checkpoints/
-runs/
+/data/
+/artifacts/
+/checkpoints/
+/runs/
 
 # Local experiment tracking
-wandb/
-mlruns/
+/wandb/
+/mlruns/
 
