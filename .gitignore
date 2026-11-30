@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Downloaded corpora and generated artifacts
+data/
+artifacts/
+checkpoints/
+runs/
+
+# Local experiment tracking
+wandb/
+mlruns/
+
