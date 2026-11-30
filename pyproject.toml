@@ -24,6 +24,8 @@ train = [
 ]
 test = ["pytest>=8.0"]
 
+[project.scripts]
+linguamap-nheengatu = "linguamap_nheengatu.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/linguamap_nheengatu"]

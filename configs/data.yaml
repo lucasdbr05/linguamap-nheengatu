@@ -1,0 +1,14 @@
+dataset:
+  name: NheengatuMT
+  repository: https://github.com/fabriciocarraro/NheengatuMT
+  commit: 5aa5f1e12e328a425728a613f9b1d2c28a82592f
+  source_language: por_Latn
+  target_language: yrl_Latn
+  train: train.por-yrl.jsonl
+  validation:
+    - dev_const.por-yrl.jsonl
+    - dev_fala.por-yrl.jsonl
+  test:
+    - test_const.por-yrl.jsonl
+    - test_fala.por-yrl.jsonl
+
