@@ -18,10 +18,13 @@ uv run linguamap-nheengatu audit-data --data-dir data/nheengatu_mt
 uv run pytest
 ```
 
-As dependencias de GPU e treinamento sao instaladas separadamente:
+As dependencias de GPU e treinamento sao instaladas separadamente. Antes de
+qualquer comando de GPU, configure os caches persistentes:
 
 ```bash
 uv sync --extra train --extra test
+source scripts/env.sh
+uv run linguamap-nheengatu preflight --allow-download
 ```
 
 Dados baixados, checkpoints, execucoes e demais artefatos nao sao versionados.
@@ -38,3 +41,27 @@ de proveniencia. A direcao usada pelo experimento e exclusivamente
 Os testes unitarios do nucleo nao exigem PyTorch nem acesso a GPU. Testes de
 integracao com Qwen3-4B serao marcados separadamente para execucao no ambiente
 de treinamento.
+
+## Experimentos
+
+O fluxo completo e retomavel e usa uma tarefa independente em cada GPU:
+
+```bash
+source scripts/env.sh
+uv run linguamap-nheengatu run-baseline --split validation
+uv run linguamap-nheengatu run-ablation --gpus 0,1
+uv run linguamap-nheengatu run-confirmation --gpus 0,1
+uv run linguamap-nheengatu summarize
+```
+
+Para validar o caminho de treino antes da grade, execute um unico passo:
+
+```bash
+uv run linguamap-nheengatu train \
+  --last-layers 1 --epochs 1 --seed 13 --max-steps 1 \
+  --output-dir runs/smoke/last-1
+```
+
+Checkpoints, predicoes e metricas ficam em disco persistente sob `runs/` e
+`checkpoints/`; esses diretorios nao sao versionados. Consulte `PLAN.md` para o
+protocolo e as regras de selecao.
