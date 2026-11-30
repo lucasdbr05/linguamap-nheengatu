@@ -1,5 +1,6 @@
 model:
   name_or_path: Qwen/Qwen3-4B
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
   num_hidden_layers: 36
   max_length: 512
   enable_thinking: false
@@ -26,6 +27,15 @@ lora:
 training:
   learning_rate: 0.0002
   effective_batch_size: 32
+  per_device_batch_size: 1
+  lr_scheduler_type: constant
+  optimizer: paged_adamw_8bit
   gradient_checkpointing: true
+  save_strategy: epoch
   seeds: [13, 42, 101]
+
+generation:
+  max_new_tokens: 512
+  do_sample: false
+  enable_thinking: false
 
