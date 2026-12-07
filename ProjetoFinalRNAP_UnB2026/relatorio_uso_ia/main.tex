@@ -34,14 +34,17 @@ Universidade de Brasília}
 O desenvolvimento contou com o auxílio do \textbf{OpenAI Codex}, em uma sessão
 de agente baseada em \textbf{GPT-5}, acessada pela interface de desenvolvimento
 integrada ao repositório. O agente tinha acesso controlado ao terminal, aos
-arquivos do projeto e, quando autorizado, a documentação pública. Não foram
-usadas respostas do modelo como dados de treino, referências de tradução ou
-avaliação automática da qualidade linguística.
+arquivos do projeto e, quando autorizado, à documentação pública. Nesta
+atividade documentada, não foi empregado outro modelo de IA. Não foram usadas
+respostas do Codex como dados de treino, referências de tradução ou avaliação
+automática da qualidade linguística.
 
-O papel da IA foi o de assistente de engenharia e redação. Decisões científicas,
-autorização de comandos, escolha do escopo e aceitação dos resultados
-permaneceram sob responsabilidade do autor. Todo número incluído no artigo veio
-de arquivos produzidos pelo pipeline, nunca de estimativa textual do modelo.
+O papel da IA foi o de assistente de engenharia, análise e redação. Decisões
+científicas, autorização de comandos, escolha do escopo e aceitação dos
+resultados permaneceram sob responsabilidade do autor. Todo número incluído no
+artigo veio de arquivos produzidos pelo pipeline, nunca de estimativa textual
+do modelo. O Codex não executou julgamento de fluência em Nheengatu nem
+substituiu a revisão de um falante.
 A implementação, os testes e os resultados consolidados podem ser auditados no
 \href{https://github.com/lucasdbr05/linguamap-nheengatu}{\textbf{repositório
 público da implementação}}:
@@ -73,9 +76,9 @@ teste de regressão antes de ser aceita.
 
 Outro exemplo foi a política para cinco pares acima de 512 tokens. O agente
 apresentou as alternativas de truncar, aumentar o contexto ou excluir com
-registro. O autor escolheu exclusão auditável para não criar pares parcialmente
-desalinhados. Os IDs e comprimentos foram então gravados no relatório de
-tokenização.
+registro. O autor escolheu a exclusão auditável, evitando criar traduções
+parcialmente desalinhadas. Os IDs, comprimentos e motivos foram gravados nos
+manifestos de tokenização.
 
 \subsection*{2.2 Verificação e depuração}
 
@@ -94,11 +97,58 @@ camadas sucessivas de verificação:
 \end{itemize}
 
 Durante execuções longas, a IA também ajudou a distinguir ausência de progresso
-visual de travamento. Ela consultou processos, uso das GPUs, timestamps e logs.
-Em duas interrupções, os logs não continham erro de CUDA; os registros do sistema
-mostraram reinicialização do servidor. A retomada ocorreu do último checkpoint
-íntegro, sem apagar artefatos.
+visual de travamento. Ela consultou processos, uso das GPUs, timestamps, logs e
+contagens de manifestos, checkpoints, métricas e predições. O baixo percentual
+de utilização observado durante a geração foi explicado pelo caráter
+autoregressivo e sequencial da inferência, e não tratado automaticamente como
+falha. As previsões de tempo foram atualizadas a partir do ritmo real das
+execuções anteriores.
 
+Quando o prazo ficou inferior a 24 horas, o Codex apresentou alternativas de
+redução do escopo. Com autorização do autor, foi criada uma confirmação
+essencial contendo base, LoRA em 36 camadas e LoRA nas cinco camadas
+selecionadas, mantendo as sementes 13, 42 e 101. Os controles de 9 e 18 camadas
+foram preservados como trabalho futuro. Não foram alterados hiperparâmetros de
+uma execução em andamento para produzir um resultado mais favorável.
 
+\subsection*{2.3 Consolidação, análise e redação}
+
+Após os treinamentos, a IA leu os sete arquivos de métricas e os seis
+manifestos de execução. Ela conferiu as médias e os desvios-padrão das três
+sementes, separou constituição e fala e comparou tempo e parâmetros treináveis.
+Os valores consolidados foram: macro chrF++ 3,5445 para a base,
+$29,7002\pm1,8937$ para LoRA em todas as camadas e
+$15,1586\pm1,1820$ para LoRA seletivo. A interpretação registrada foi negativa
+quanto à equivalência: o seletivo reduziu 86,1\% dos parâmetros LoRA e 40,4\%
+do tempo, mas perdeu qualidade substancial.
+
+Para a análise qualitativa, o Codex cruzou predições por ID e calculou
+indicadores de triagem, como cópia da fonte, saída vazia, comprimento anormal e
+baixa diversidade lexical. Exemplos cotidianos do conjunto de fala foram
+selecionados para o quadro do artigo. A redação distingue explicitamente essa
+triagem automática de uma avaliação linguística humana.
+
+O Codex também auxiliou a estruturar o artigo no formato IEEE, produzir tabelas
+e gráficos, escrever a discussão e a conclusão de acordo com os resultados e
+normalizar as referências. Os links foram verificados no PDF, e a compilação
+foi auditada quanto a paginação, caracteres Nheengatu/IPA, referências
+indefinidas e elementos fora das margens.
+
+\section*{3. Verificação humana, limitações e rastreabilidade}
+
+O autor definiu a pergunta de pesquisa, aprovou modificações, iniciou as
+execuções de GPU e decidiu quais compromissos de prazo seriam aceitáveis. As
+sugestões da IA foram verificadas por testes, inspeção dos arquivos e
+recompilação dos documentos. A seleção da ablação foi feita na validação
+antes da abertura do teste, impedindo que o agente escolhesse um hiperparâmetro
+com base no resultado final.
+
+As principais limitações do uso de IA foram a possibilidade de sugerir APIs
+incompatíveis, interpretar incorretamente um log ou produzir texto convincente
+sem respaldo experimental. Esses riscos foram mitigados fixando revisões,
+executando testes, preservando logs e exigindo que afirmações quantitativas
+pudessem ser rastreadas até CSVs e JSONs versionados. Checkpoints, corpus e
+predições completas permanecem fora do Git por tamanho e proveniência; os
+resultados consolidados necessários para auditoria estão em \texttt{results/}.
 
 \end{document}
