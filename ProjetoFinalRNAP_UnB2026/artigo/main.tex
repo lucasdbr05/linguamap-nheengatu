@@ -24,7 +24,14 @@
 \usepackage{pgfplots}
 \usepackage{balance}
 \pgfplotsset{compat=1.18}
-\hypersetup{hidelinks}
+\definecolor{linkblue}{HTML}{0057B8}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkblue,
+  citecolor=linkblue,
+  urlcolor=linkblue,
+  pdfborder={0 0 0}
+}
 
 \input{resultados}
 
@@ -43,9 +50,12 @@ paralelos são escassos. Este trabalho investiga se adaptadores LoRA aplicados
 somente às camadas finais do Qwen3-4B podem produzir traduções de português para
 Nheengatu comparáveis às obtidas por LoRA em todas as camadas, com menos
 parâmetros treináveis e menor custo. A proposta transfere para tradução de
-baixo recurso a hipótese do LinguaMap, artigo da ICLR 2026 segundo o qual as
+baixo recurso a hipótese do
+\href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/00295cede6e1600d344b5cd6d9fd4640-Abstract-Conference.html}{\textbf{LinguaMap}},
+artigo da ICLR 2026 segundo o qual as
 camadas finais concentram mecanismos de controle da língua de saída. O modelo
-é carregado em 4 bits NF4 e treinado sobre 8.875 pares válidos do NheengatuMT,
+é carregado em 4 bits NF4 e treinado sobre 8.875 pares válidos do
+\href{https://arxiv.org/abs/2610.14760}{\textbf{NheengatuMT}},
 com perda restrita aos tokens da tradução. Uma ablação de 25 configurações
 variou as últimas uma a cinco camadas e uma a cinco épocas. Na validação, o
 modelo-base obteve macro chrF++ de \BaseValChrf, enquanto o melhor ponto ---
@@ -76,7 +86,8 @@ controladas, se avanços recentes em grandes modelos de linguagem (LLMs) se
 transferem para cenários tipologicamente e socialmente distintos daqueles que
 dominam o treinamento desses modelos.
 
-O corpus NheengatuMT reuniu fontes jurídicas, fala espontânea, treebanks e
+O corpus \href{https://arxiv.org/abs/2610.14760}{\textbf{NheengatuMT}}
+reuniu fontes jurídicas, fala espontânea, treebanks e
 materiais históricos em pares português--Nheengatu, estabelecendo divisões que
 evitam sobreposição de artigos constitucionais e sessões de fala entre treino e
 avaliação \cite{carraro2026}. Esse recurso torna possível investigar tradução
@@ -85,11 +96,15 @@ de quatro bilhões de parâmetros exige decisões cuidadosas para ser adaptado e
 GPUs de 16 GB e para permitir múltiplas sementes e ablações.
 
 Métodos de ajuste eficiente em parâmetros (PEFT) enfrentam esse custo mantendo
-os pesos pré-treinados congelados e aprendendo pequenas atualizações. LoRA
-representa cada atualização por matrizes de baixa ordem \cite{hu2022}; QLoRA
+os pesos pré-treinados congelados e aprendendo pequenas atualizações.
+\href{https://openreview.net/forum?id=nZeVKeeFYf9}{\textbf{LoRA}}
+representa cada atualização por matrizes de baixa ordem \cite{hu2022};
+\href{https://doi.org/10.52202/075280-0441}{\textbf{QLoRA}}
 combina esses adaptadores com uma base quantizada em 4 bits \cite{dettmers2023}.
 Entretanto, aplicar LoRA a toda camada Transformer ainda cria dezenas de milhões
-de parâmetros treináveis. O LinguaMap \cite{tamo2026}, publicado na ICLR 2026,
+de parâmetros treináveis. O
+\href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/00295cede6e1600d344b5cd6d9fd4640-Abstract-Conference.html}{\textbf{LinguaMap}}
+\cite{tamo2026}, publicado na ICLR 2026,
 apresenta evidência de uma organização interna em três regiões: camadas iniciais
 alinham representações, camadas intermediárias sustentam raciocínio e camadas
 finais controlam a língua gerada. Seu ajuste seletivo das camadas finais atingiu
@@ -126,7 +141,8 @@ são:
 
 \subsection{Localização de língua em LLMs}
 
-Tamo et al. \cite{tamo2026} estudam falhas de transferência multilíngue e de
+\href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/00295cede6e1600d344b5cd6d9fd4640-Abstract-Conference.html}{\textbf{Tamo et al.}}
+\cite{tamo2026} estudam falhas de transferência multilíngue e de
 consistência linguística em Qwen-3-32B e BLOOM-7.1B. Por meio de uma extensão da
 \emph{logit lens} e da similaridade cosseno entre estados ocultos, os autores
 identificam convergência semântica inicial, uma região intermediária
@@ -148,10 +164,12 @@ dados.
 
 \subsection{Adaptação eficiente e quantização}
 
-LoRA congela uma matriz pré-treinada $W_0$ e aprende sua atualização como
+\href{https://openreview.net/forum?id=nZeVKeeFYf9}{\textbf{LoRA}}
+congela uma matriz pré-treinada $W_0$ e aprende sua atualização como
 $\Delta W=BA$, em que $A\in\mathbb{R}^{r\times k}$,
 $B\in\mathbb{R}^{d\times r}$ e $r\ll\min(d,k)$ \cite{hu2022}. A redução de
-ordem diminui parâmetros treináveis e armazenamento por tarefa. QLoRA mantém o
+ordem diminui parâmetros treináveis e armazenamento por tarefa.
+\href{https://doi.org/10.52202/075280-0441}{\textbf{QLoRA}} mantém o
 fluxo de gradientes até os adaptadores através de uma base quantizada e propõe
 NF4, quantização dupla e otimizadores paginados para reduzir memória
 \cite{dettmers2023}. Esses mecanismos permitem adaptar o Qwen3-4B
@@ -164,7 +182,8 @@ o efeito da seleção de camadas e mantém o orçamento de memória viável.
 
 \subsection{Tradução para Nheengatu}
 
-Carraro et al. \cite{carraro2026} apresentam um corpus paralelo reproduzível e
+\href{https://arxiv.org/abs/2610.14760}{\textbf{Carraro et al.}}
+\cite{carraro2026} apresentam um corpus paralelo reproduzível e
 sistemas abertos de tradução para a Língua Geral Amazônica, destacando a
 diferença entre domínio jurídico e fala espontânea. O presente projeto reutiliza
 a direção \texttt{por\_Latn}$\rightarrow$\texttt{yrl\_Latn} e preserva suas
@@ -209,7 +228,9 @@ na discussão de validade.
 
 \subsection{Modelo e objetivo}
 
-Foi usado o \texttt{Qwen/Qwen3-4B}, revisão imutável
+Foi usado o
+\href{https://arxiv.org/abs/2505.09388}{\textbf{\texttt{Qwen/Qwen3-4B}}},
+revisão imutável
 \texttt{1cfa9a7208912126459214e8b04321603b3df60c}. O modo de raciocínio foi
 desativado. Para cada fonte $x$ e tradução $y$, constrói-se uma conversa com uma
 instrução fixa que solicita apenas a tradução. A sequência tokenizada é
@@ -271,16 +292,19 @@ adiados por restrição de prazo e permanecem como experimento suplementar.
 
 \subsection{Métricas e reprodutibilidade}
 
-chrF++ combina n-gramas de caracteres de ordem até seis e palavras de ordem até
-dois, com $\beta=2$ \cite{popovic2017}. spBLEU é calculado por SacreBLEU com o
+\href{https://doi.org/10.18653/v1/W17-4770}{\textbf{chrF++}} combina n-gramas
+de caracteres de ordem até seis e palavras de ordem até dois, com $\beta=2$
+\cite{popovic2017}. spBLEU é calculado por
+\href{https://doi.org/10.18653/v1/W18-6319}{\textbf{SacreBLEU}} com o
 tokenizador FLORES-200, preservando caixa e registrando a assinatura completa
 \cite{post2018}. São reportados resultados por domínio e macro não ponderada,
 para que o conjunto constitucional maior não esconda o comportamento na fala.
 
 Todos os comandos gravam configuração, revisão do modelo, commit Git, versões,
 parâmetros treináveis, exclusões, checkpoints, predições e métricas. O código
-e os resultados consolidados estão no repositório público do projeto
-\cite{lima2026}, em
+e os resultados consolidados estão no
+\href{https://github.com/lucasdbr05/linguamap-nheengatu}{\textbf{repositório
+público do projeto}} \cite{lima2026}, em
 \url{https://github.com/lucasdbr05/linguamap-nheengatu}; os materiais desta
 entrega encontram-se no diretório \texttt{/ProjetoFinalRNAP\_UnB2026}.
 A Figura~\ref{fig:pipeline} resume o fluxo sem acesso prematuro ao teste.
@@ -648,56 +672,67 @@ sequências sem alterar o protocolo de teste já fixado.
 
 \bibitem{tamo2026}
 TAMO, J. Ben; CARLANDER-REUTERFELT, Daniel; RUBIN, Jonathan; POLIANNIKOV,
-Oleg; HONG, Dezhi; WANG, Mingxian. \textit{LinguaMap: Which Layers of LLMs
-Speak Your Language and How to Tune Them?} In: INTERNATIONAL CONFERENCE ON
+Oleg; HONG, Dezhi; WANG, Mingxian.
+\href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/00295cede6e1600d344b5cd6d9fd4640-Abstract-Conference.html}{\textbf{\textit{LinguaMap: Which Layers of LLMs
+Speak Your Language and How to Tune Them?}}} In: INTERNATIONAL CONFERENCE ON
 LEARNING REPRESENTATIONS, 14., 2026. Proceedings [...]. 2026. Disponível em:
 \url{https://proceedings.iclr.cc/paper_files/paper/2026/hash/00295cede6e1600d344b5cd6d9fd4640-Abstract-Conference.html}.
 Acesso em: 7 dez. 2026.
 
 \bibitem{hu2022}
 HU, Edward J.; SHEN, Yelong; WALLIS, Phillip; ALLEN-ZHU, Zeyuan; LI, Yuanzhi;
-WANG, Shean; WANG, Lu; CHEN, Weizhu. \textit{LoRA: Low-Rank Adaptation of
-Large Language Models}. In: INTERNATIONAL CONFERENCE ON LEARNING
+WANG, Shean; WANG, Lu; CHEN, Weizhu.
+\href{https://openreview.net/forum?id=nZeVKeeFYf9}{\textbf{\textit{LoRA:
+Low-Rank Adaptation of Large Language Models}}}. In: INTERNATIONAL CONFERENCE ON LEARNING
 REPRESENTATIONS, 10., 2022. Proceedings [...]. 2022. Disponível em:
 \url{https://openreview.net/forum?id=nZeVKeeFYf9}. Acesso em: 7 dez. 2026.
 
 \bibitem{dettmers2023}
 DETTMERS, Tim; PAGNONI, Artidoro; HOLTZMAN, Ari; ZETTLEMOYER, Luke.
-\textit{QLoRA: Efficient Finetuning of Quantized LLMs}. In: ADVANCES IN NEURAL
+\href{https://doi.org/10.52202/075280-0441}{\textbf{\textit{QLoRA: Efficient
+Finetuning of Quantized LLMs}}}. In: ADVANCES IN NEURAL
 INFORMATION PROCESSING SYSTEMS, 36., 2023. Proceedings [...]. 2023.
-DOI: 10.52202/075280-0441.
+DOI: \href{https://doi.org/10.52202/075280-0441}{10.52202/075280-0441}.
 
 \bibitem{yang2025}
-YANG, An et al. \textit{Qwen3 Technical Report}. arXiv preprint
+YANG, An et al.
+\href{https://arxiv.org/abs/2505.09388}{\textbf{\textit{Qwen3 Technical
+Report}}}. arXiv preprint
 arXiv:2505.09388, 2025. Disponível em:
 \url{https://arxiv.org/abs/2505.09388}. Acesso em: 7 dez. 2026.
 
 \bibitem{carraro2026}
 CARRARO, Fabrício; ZEVALLOS, Rodolfo Joel; SOUZA, Rodrigo Gonçalves de;
-SILVA, Caio Henrique Faustino da; ORTEGA, John E. \textit{The Constitution
+SILVA, Caio Henrique Faustino da; ORTEGA, John E.
+\href{https://arxiv.org/abs/2610.14760}{\textbf{\textit{The Constitution
 Speaks Nheengatu: An Open MT System and Reproducible Corpus Pipeline for the
-Amazonian Língua Geral}. In: CONFERENCE ON MACHINE TRANSLATION, 11., 2026.
+Amazonian Língua Geral}}}. In: CONFERENCE ON MACHINE TRANSLATION, 11., 2026.
 Proceedings [...]. p. 47--63, 2026. Disponível em:
 \url{https://arxiv.org/abs/2610.14760}. Acesso em: 7 dez. 2026.
 
 \bibitem{lima2026}
-LIMA, Lucas Gabriel de Oliveira. \textit{LinguaMap para Nheengatu: adaptação
-eficiente do Qwen3-4B para tradução português--Nheengatu}. GitHub, 2026.
+LIMA, Lucas Gabriel de Oliveira.
+\href{https://github.com/lucasdbr05/linguamap-nheengatu}{\textbf{\textit{LinguaMap para Nheengatu: adaptação
+eficiente do Qwen3-4B para tradução português--Nheengatu}}}. GitHub, 2026.
 Disponível em:
 \url{https://github.com/lucasdbr05/linguamap-nheengatu}.
 Acesso em: 7 dez. 2026.
 
 \bibitem{popovic2017}
-POPOVIĆ, Maja. \textit{chrF++: Words Helping Character N-grams}. In: CONFERENCE
+POPOVIĆ, Maja.
+\href{https://doi.org/10.18653/v1/W17-4770}{\textbf{\textit{chrF++: Words
+Helping Character N-grams}}}. In: CONFERENCE
 ON MACHINE TRANSLATION, 2., 2017. Proceedings [...]. Copenhagen: Association
 for Computational Linguistics, 2017. p. 612--618.
-DOI: 10.18653/v1/W17-4770.
+DOI: \href{https://doi.org/10.18653/v1/W17-4770}{10.18653/v1/W17-4770}.
 
 \bibitem{post2018}
-POST, Matt. \textit{A Call for Clarity in Reporting BLEU Scores}. In:
+POST, Matt.
+\href{https://doi.org/10.18653/v1/W18-6319}{\textbf{\textit{A Call for Clarity
+in Reporting BLEU Scores}}}. In:
 CONFERENCE ON MACHINE TRANSLATION, 3., 2018. Proceedings [...]. Brussels:
 Association for Computational Linguistics, 2018. p. 186--191.
-DOI: 10.18653/v1/W18-6319.
+DOI: \href{https://doi.org/10.18653/v1/W18-6319}{10.18653/v1/W18-6319}.
 
 \end{thebibliography}
 

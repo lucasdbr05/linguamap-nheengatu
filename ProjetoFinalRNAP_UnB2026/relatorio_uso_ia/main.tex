@@ -7,11 +7,19 @@
 \usepackage{microtype}
 \usepackage{enumitem}
 \usepackage{url}
+\usepackage{xcolor}
 \usepackage{hyperref}
 \usepackage{setspace}
 \setstretch{1.08}
 \setlist{nosep,leftmargin=*}
-\hypersetup{hidelinks}
+\definecolor{linkblue}{HTML}{0057B8}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkblue,
+  citecolor=linkblue,
+  urlcolor=linkblue,
+  pdfborder={0 0 0}
+}
 
 \title{Relatório de Uso de Inteligência Artificial no Projeto Final}
 \author{Lucas Gabriel de Oliveira Lima -- 231003406\\
@@ -35,7 +43,8 @@ autorização de comandos, escolha do escopo e aceitação dos resultados
 permaneceram sob responsabilidade do autor. Todo número incluído no artigo veio
 de arquivos produzidos pelo pipeline, nunca de estimativa textual do modelo.
 A implementação, os testes e os resultados consolidados podem ser auditados no
-repositório público
+\href{https://github.com/lucasdbr05/linguamap-nheengatu}{\textbf{repositório
+público da implementação}}:
 \url{https://github.com/lucasdbr05/linguamap-nheengatu}.
 
 \section*{2. Uso durante o desenvolvimento}
