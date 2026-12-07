@@ -1,0 +1,95 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{setspace}
+\setstretch{1.08}
+\setlist{nosep,leftmargin=*}
+\hypersetup{hidelinks}
+
+\title{Relatório de Uso de Inteligência Artificial no Projeto Final}
+\author{Lucas Gabriel de Oliveira Lima -- 231003406\\
+Universidade de Brasília}
+\date{7 de dezembro de 2026}
+
+\begin{document}
+\maketitle
+
+\section*{1. Modelo de IA utilizado}
+
+O desenvolvimento contou com o auxílio do \textbf{OpenAI Codex}, em uma sessão
+de agente baseada em \textbf{GPT-5}, acessada pela interface de desenvolvimento
+integrada ao repositório. O agente tinha acesso controlado ao terminal, aos
+arquivos do projeto e, quando autorizado, a documentação pública. Não foram
+usadas respostas do modelo como dados de treino, referências de tradução ou
+avaliação automática da qualidade linguística.
+
+O papel da IA foi o de assistente de engenharia e redação. Decisões científicas,
+autorização de comandos, escolha do escopo e aceitação dos resultados
+permaneceram sob responsabilidade do autor. Todo número incluído no artigo veio
+de arquivos produzidos pelo pipeline, nunca de estimativa textual do modelo.
+A implementação, os testes e os resultados consolidados podem ser auditados no
+repositório público
+\url{https://github.com/lucasdbr05/linguamap-nheengatu}.
+
+\section*{2. Uso durante o desenvolvimento}
+
+\subsection*{2.1 Implementação do pipeline}
+
+O Codex auxiliou na criação e revisão dos seguintes componentes:
+
+\begin{itemize}
+    \item carregamento do Qwen3-4B em NF4, bfloat16 e quantização dupla;
+    \item aplicação de LoRA somente aos índices de camadas selecionados;
+    \item tokenização pelo template oficial do Qwen e máscara de perda no prompt;
+    \item collator com padding e rótulos $-100$;
+    \item checkpoints contendo adapter, otimizador, escalonador e estado aleatório;
+    \item geração gulosa determinística e métricas chrF++/spBLEU;
+    \item orquestração local de trabalhos independentes nas duas GPUs;
+    \item consolidação de três sementes e documentação dos comandos.
+\end{itemize}
+
+Um exemplo concreto de contribuição foi detectar, no preflight real, que
+\texttt{apply\_chat\_template} do Transformers 5 retornava um
+\texttt{BatchEncoding}, enquanto o teste inicial assumia uma lista. A IA
+inspecionou a assinatura instalada, comparou os tokens do prompt e da conversa
+completa e propôs solicitar \texttt{return\_dict=False}. A correção recebeu um
+teste de regressão antes de ser aceita.
+
+Outro exemplo foi a política para cinco pares acima de 512 tokens. O agente
+apresentou as alternativas de truncar, aumentar o contexto ou excluir com
+registro. O autor escolheu exclusão auditável para não criar pares parcialmente
+desalinhados. Os IDs e comprimentos foram então gravados no relatório de
+tokenização.
+
+\subsection*{2.2 Verificação e depuração}
+
+As sugestões não foram aceitas apenas por parecerem plausíveis. Foram usadas
+camadas sucessivas de verificação:
+
+\begin{itemize}
+    \item 20 testes unitários para dados, prompts, camadas, collator, métricas e
+    seleção da ablação;
+    \item preflight sobre 8.880 registros e o tokenizer fixado do Qwen3;
+    \item smoke test NF4 com uma camada e com todas as 36 camadas;
+    \item retomada real do passo 1 ao passo 2 com estados do otimizador e RNG;
+    \item geração duplicada do mesmo exemplo, com igualdade exata das saídas;
+    \item auditoria dos 25 checkpoints e recálculo independente do vencedor da
+    ablação.
+\end{itemize}
+
+Durante execuções longas, a IA também ajudou a distinguir ausência de progresso
+visual de travamento. Ela consultou processos, uso das GPUs, timestamps e logs.
+Em duas interrupções, os logs não continham erro de CUDA; os registros do sistema
+mostraram reinicialização do servidor. A retomada ocorreu do último checkpoint
+íntegro, sem apagar artefatos.
+
+
+
+\end{document}

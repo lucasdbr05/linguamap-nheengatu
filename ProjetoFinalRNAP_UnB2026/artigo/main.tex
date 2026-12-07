@@ -1,0 +1,704 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+\else
+  \usepackage{fontspec}
+  % Fonte metricamente compatível com Times e com cobertura Nheengatu/IPA.
+  \setmainfont{Liberation Serif}
+  \setsansfont{Liberation Sans}
+  \setmonofont{Liberation Mono}
+\fi
+\usepackage[brazil]{babel}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{pgfplots}
+\usepackage{balance}
+\pgfplotsset{compat=1.18}
+\hypersetup{hidelinks}
+
+\input{resultados}
+
+\title{Adaptação Eficiente do Qwen3-4B para Tradução Português--Nheengatu por Ajuste Seletivo de Camadas}
+
+\author{\IEEEauthorblockN{Lucas Gabriel de Oliveira Lima - 231003406}
+\IEEEauthorblockA{ Universidade de Brasília -- UnB}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Modelos de linguagem multilíngues permanecem pouco avaliados em línguas
+indígenas de poucos recursos, para as quais o ajuste integral é caro e os dados
+paralelos são escassos. Este trabalho investiga se adaptadores LoRA aplicados
+somente às camadas finais do Qwen3-4B podem produzir traduções de português para
+Nheengatu comparáveis às obtidas por LoRA em todas as camadas, com menos
+parâmetros treináveis e menor custo. A proposta transfere para tradução de
+baixo recurso a hipótese do LinguaMap, artigo da ICLR 2026 segundo o qual as
+camadas finais concentram mecanismos de controle da língua de saída. O modelo
+é carregado em 4 bits NF4 e treinado sobre 8.875 pares válidos do NheengatuMT,
+com perda restrita aos tokens da tradução. Uma ablação de 25 configurações
+variou as últimas uma a cinco camadas e uma a cinco épocas. Na validação, o
+modelo-base obteve macro chrF++ de \BaseValChrf, enquanto o melhor ponto ---
+\BestLayers{} camadas por \BestEpochs{} épocas --- alcançou \BestValChrf,
+selecionado sem consulta ao teste. A confirmação compara, em três sementes, o
+modelo-base, LoRA em 36 camadas e LoRA nas cinco camadas selecionadas. Seus
+resultados no teste foram, respectivamente, \BaseTestChrf, $\AllMeanChrf
+\mathbin{\pm}\AllStdChrf$ e $\SelMeanChrf\mathbin{\pm}\SelStdChrf$ macro
+chrF++. Assim, cinco camadas reduziram em 86,1\% os parâmetros LoRA e em
+\TimeReduction{} o tempo de treino, mas não produziram desempenho comparável ao
+ajuste nas 36 camadas. O protocolo, código, revisões de dados e artefatos de
+auditoria são disponibilizados publicamente para reprodução.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Nheengatu, tradução automática, modelos de linguagem, LoRA, QLoRA, ajuste
+seletivo, línguas de poucos recursos.
+\end{IEEEkeywords}
+
+\section{Introdução}
+
+O Nheengatu (código ISO 639-3 \texttt{yrl}), também denominado Língua Geral
+Amazônica, é uma língua indígena brasileira para a qual os recursos de
+processamento de linguagem natural são muito menores que os disponíveis para
+línguas de alta representação digital. Essa desigualdade limita tanto a
+construção de aplicações quanto a possibilidade de avaliar, em condições
+controladas, se avanços recentes em grandes modelos de linguagem (LLMs) se
+transferem para cenários tipologicamente e socialmente distintos daqueles que
+dominam o treinamento desses modelos.
+
+O corpus NheengatuMT reuniu fontes jurídicas, fala espontânea, treebanks e
+materiais históricos em pares português--Nheengatu, estabelecendo divisões que
+evitam sobreposição de artigos constitucionais e sessões de fala entre treino e
+avaliação \cite{carraro2026}. Esse recurso torna possível investigar tradução
+com modelos abertos, mas não elimina o problema computacional. Mesmo um modelo
+de quatro bilhões de parâmetros exige decisões cuidadosas para ser adaptado em
+GPUs de 16 GB e para permitir múltiplas sementes e ablações.
+
+Métodos de ajuste eficiente em parâmetros (PEFT) enfrentam esse custo mantendo
+os pesos pré-treinados congelados e aprendendo pequenas atualizações. LoRA
+representa cada atualização por matrizes de baixa ordem \cite{hu2022}; QLoRA
+combina esses adaptadores com uma base quantizada em 4 bits \cite{dettmers2023}.
+Entretanto, aplicar LoRA a toda camada Transformer ainda cria dezenas de milhões
+de parâmetros treináveis. O LinguaMap \cite{tamo2026}, publicado na ICLR 2026,
+apresenta evidência de uma organização interna em três regiões: camadas iniciais
+alinham representações, camadas intermediárias sustentam raciocínio e camadas
+finais controlam a língua gerada. Seu ajuste seletivo das camadas finais atingiu
+consistência linguística próxima ao ajuste de escopo completo em seis línguas.
+
+Este trabalho formula a seguinte pergunta de pesquisa:
+
+\begin{quote}
+\emph{É possível adaptar o Qwen3-4B para tradução de português para Nheengatu
+por meio de LoRA apenas nas camadas finais, obtendo desempenho comparável ao
+LoRA em todas as camadas com menos parâmetros treináveis e menor custo
+computacional?}
+\end{quote}
+
+A hipótese é que a localização tardia do controle linguístico observada pelo
+LinguaMap também seja útil quando o objetivo não é somente impedir troca de
+língua, mas aprender tradução para uma língua de poucos recursos ausente dos
+experimentos originais. A inovação é, portanto, a aplicação e avaliação
+sistemática dessa hipótese em (i) uma nova língua indígena, (ii) uma tarefa de
+geração condicionada mais exigente que consistência linguística e (iii) um
+modelo menor, quantizado e executável em hardware de consumo. As contribuições
+são:
+
+\begin{itemize}
+    \item um protocolo reproduzível de QLoRA seletivo para Qwen3-4B;
+    \item uma ablação conjunta do número de camadas finais e de épocas;
+    \item avaliação separada em texto constitucional e fala espontânea;
+    \item comparação, em três sementes, entre base, LoRA total e LoRA seletivo;
+    \item auditoria explícita de dados, vazamento, versões, checkpoints e
+    métricas.
+\end{itemize}
+
+\section{Trabalhos Relacionados}
+
+\subsection{Localização de língua em LLMs}
+
+Tamo et al. \cite{tamo2026} estudam falhas de transferência multilíngue e de
+consistência linguística em Qwen-3-32B e BLOOM-7.1B. Por meio de uma extensão da
+\emph{logit lens} e da similaridade cosseno entre estados ocultos, os autores
+identificam convergência semântica inicial, uma região intermediária
+aproximadamente invariante à língua e divergência nas camadas finais. Guiados
+por esse resultado, ajustam apenas as últimas camadas e reportam mais de 98\%
+de consistência linguística, com 3--5\% dos parâmetros, preservando desempenho
+nas tarefas. Esse é o artigo correlato obrigatório da ICLR 2026 que fundamenta
+a intervenção proposta aqui.
+
+Há três diferenças essenciais. Primeiro, o LinguaMap estuda seis línguas com
+maior disponibilidade de recursos; o Nheengatu não integra seu conjunto.
+Segundo, consistência linguística verifica se a saída permanece na língua
+solicitada, enquanto tradução exige preservar o conteúdo de cada sentença.
+Terceiro, o presente estudo usa Qwen3-4B em NF4 e adaptadores LoRA, em vez do
+ajuste supervisionado direto de um modelo de 32 bilhões. Assim, uma confirmação
+positiva não seria mera reprodução: demonstraria que a localização em camadas
+finais é aproveitável em outro regime de modelo, tarefa e disponibilidade de
+dados.
+
+\subsection{Adaptação eficiente e quantização}
+
+LoRA congela uma matriz pré-treinada $W_0$ e aprende sua atualização como
+$\Delta W=BA$, em que $A\in\mathbb{R}^{r\times k}$,
+$B\in\mathbb{R}^{d\times r}$ e $r\ll\min(d,k)$ \cite{hu2022}. A redução de
+ordem diminui parâmetros treináveis e armazenamento por tarefa. QLoRA mantém o
+fluxo de gradientes até os adaptadores através de uma base quantizada e propõe
+NF4, quantização dupla e otimizadores paginados para reduzir memória
+\cite{dettmers2023}. Esses mecanismos permitem adaptar o Qwen3-4B
+\cite{yang2025} em uma RTX 5080 de 16 GB.
+
+O trabalho não afirma que QLoRA seletivo equivale ao ajuste integral de todos
+os pesos. A comparação é entre duas aplicações de LoRA sob a mesma base NF4:
+adaptadores nos 36 blocos Transformer ou somente nos blocos finais. Isso isola
+o efeito da seleção de camadas e mantém o orçamento de memória viável.
+
+\subsection{Tradução para Nheengatu}
+
+Carraro et al. \cite{carraro2026} apresentam um corpus paralelo reproduzível e
+sistemas abertos de tradução para a Língua Geral Amazônica, destacando a
+diferença entre domínio jurídico e fala espontânea. O presente projeto reutiliza
+a direção \texttt{por\_Latn}$\rightarrow$\texttt{yrl\_Latn} e preserva suas
+divisões oficiais. Em vez de buscar o melhor sistema especializado absoluto, o
+foco é medir a eficiência relativa de estratégias de adaptação de um LLM
+estado da arte.
+
+\section{Metodologia}
+
+\subsection{Dados e auditoria}
+
+A Tabela~\ref{tab:dados} resume as divisões empregadas. O treino contém 8.880
+registros antes da tokenização. Cinco exemplos excederam 512 tokens sob o
+template oficial do Qwen3 e foram excluídos integralmente, sem truncamento, para
+evitar desalinhamento entre fonte e tradução. Permaneceram 8.875 pares.
+
+\begin{table}[t]
+\caption{Divisões oficiais usadas no experimento.}
+\label{tab:dados}
+\centering
+\begin{tabular}{lrr}
+\toprule
+Divisão & Registros & Uso \\
+\midrule
+Treino & 8.880 (8.875 válidos) & otimização \\
+Dev. constituição & 233 & seleção \\
+Dev. fala & 116 & seleção \\
+Teste constituição & 218 & confirmação \\
+Teste fala & 115 & confirmação \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A auditoria verificou esquema, direção linguística, hashes, contagens, IDs
+duplicados, pares repetidos e interseções entre divisões. Não foram encontrados
+IDs ou pares exatos compartilhados. Artigos constitucionais e grupos de sessão
+de fala também permanecem disjuntos entre treino e avaliação. O treino reúne
+2.745 itens de \texttt{avila2021}, 2.484 do treebank, 2.031 da constituição,
+1.156 de fala, 441 de material histórico e 23 do catecismo. Essa mistura amplia
+cobertura, mas também introduz registros e ortografias distintos, considerados
+na discussão de validade.
+
+\subsection{Modelo e objetivo}
+
+Foi usado o \texttt{Qwen/Qwen3-4B}, revisão imutável
+\texttt{1cfa9a7208912126459214e8b04321603b3df60c}. O modo de raciocínio foi
+desativado. Para cada fonte $x$ e tradução $y$, constrói-se uma conversa com uma
+instrução fixa que solicita apenas a tradução. A sequência tokenizada é
+$z=[p;y]$, em que $p$ contém sistema, instrução e fonte. A perda causal é
+
+\begin{equation}
+\mathcal{L}(\theta_S)=-\sum_{t=|p|+1}^{|z|}
+\log P(z_t\mid z_{<t};\theta_S),
+\end{equation}
+
+com rótulos $-100$ em todos os tokens de $p$ e de \emph{padding}. Somente os
+adaptadores pertencentes ao conjunto de camadas $S$ recebem gradientes.
+
+O carregamento usa NF4 em 4 bits, quantização dupla e cálculo em bfloat16. LoRA
+tem ordem $r=16$, $\alpha=32$ e \emph{dropout} 0,05, sem viés treinável. Os
+adaptadores são aplicados a \texttt{q\_proj}, \texttt{k\_proj},
+\texttt{v\_proj}, \texttt{o\_proj}, \texttt{gate\_proj},
+\texttt{up\_proj} e \texttt{down\_proj}. O código valida os nomes dos parâmetros
+treináveis após a injeção para impedir adaptadores fora das camadas escolhidas.
+
+\subsection{Treinamento e seleção}
+
+Os hiperparâmetros constam na Tabela~\ref{tab:hiper}. Um microbatch é acumulado
+32 vezes, preservando batch efetivo 32. O escalonador constante é importante:
+ele permite interpretar checkpoints de cada época de uma trajetória de cinco
+épocas como os 25 pontos da grade sem repetir treinamento desde o início.
+
+\begin{table}[t]
+\caption{Configuração de treinamento e inferência.}
+\label{tab:hiper}
+\centering
+\begin{tabular}{ll}
+\toprule
+Componente & Valor \\
+\midrule
+Comprimento máximo & 512 tokens \\
+Batch por GPU / efetivo & 1 / 32 \\
+Taxa de aprendizado & $2\times10^{-4}$ \\
+Otimizador & AdamW paginado 8-bit \\
+Escalonador & constante \\
+Checkpointing de gradiente & ativado \\
+Sementes de confirmação & 13, 42, 101 \\
+Decodificação & gulosa, determinística \\
+Máximo de geração & 512 tokens \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A ablação usa semente 13, últimas $k\in\{1,2,3,4,5\}$ camadas e checkpoints
+de $e\in\{1,2,3,4,5\}$ épocas. Cada configuração é avaliada separadamente nos
+dois conjuntos de desenvolvimento. O critério primário é a média não ponderada
+de chrF++ entre constituição e fala; spBLEU é usado somente como desempate. O
+teste permanece fechado até a seleção final.
+
+A confirmação fixa $k=\BestLayers$ e $e=\BestEpochs$ e compara três condições:
+base sem treinamento, LoRA em 36 camadas e LoRA seletivo. Cada condição treinada
+usa três sementes. Controles inicialmente planejados para 9 e 18 camadas foram
+adiados por restrição de prazo e permanecem como experimento suplementar.
+
+\subsection{Métricas e reprodutibilidade}
+
+chrF++ combina n-gramas de caracteres de ordem até seis e palavras de ordem até
+dois, com $\beta=2$ \cite{popovic2017}. spBLEU é calculado por SacreBLEU com o
+tokenizador FLORES-200, preservando caixa e registrando a assinatura completa
+\cite{post2018}. São reportados resultados por domínio e macro não ponderada,
+para que o conjunto constitucional maior não esconda o comportamento na fala.
+
+Todos os comandos gravam configuração, revisão do modelo, commit Git, versões,
+parâmetros treináveis, exclusões, checkpoints, predições e métricas. O código
+e os resultados consolidados estão no repositório público do projeto
+\cite{lima2026}, em
+\url{https://github.com/lucasdbr05/linguamap-nheengatu}; os materiais desta
+entrega encontram-se no diretório \texttt{/ProjetoFinalRNAP\_UnB2026}.
+A Figura~\ref{fig:pipeline} resume o fluxo sem acesso prematuro ao teste.
+
+\begin{figure*}[t]
+\centering
+\fbox{\begin{minipage}{0.96\textwidth}\centering
+NheengatuMT $\rightarrow$ auditoria e tokenização $\rightarrow$
+QLoRA NF4 em 1--5 camadas $\rightarrow$ 25 avaliações em desenvolvimento
+$\rightarrow$ seleção por macro chrF++/spBLEU $\rightarrow$
+confirmação em três sementes: base vs. 36 camadas vs. 5 camadas
+$\rightarrow$ teste e consolidação
+\end{minipage}}
+\caption{Pipeline experimental. A seta para o teste é atravessada apenas depois
+de fixar número de camadas e épocas.}
+\label{fig:pipeline}
+\end{figure*}
+
+\section{Experimentos e Resultados}
+
+\subsection{Ambiente}
+
+Os experimentos foram executados em duas NVIDIA GeForce RTX 5080 com 16.303 MiB
+cada. O ambiente validado continha Python 3.12.16, PyTorch 2.15.0 com CUDA 13.2,
+Transformers 5.24.1, PEFT 0.22.0, bitsandbytes 0.50.2 e SacreBLEU 2.6.0. O modelo
+NF4 ocupou aproximadamente 2,59 GB antes dos estados de treinamento. Cada GPU
+executou um trabalho independente; checkpoints por época permitem retomada após
+interrupções.
+
+\subsection{Baseline e ablação}
+
+O modelo-base apresentou macro chrF++ \BaseValChrf{} e macro spBLEU
+\BaseValBleu{} na validação. O melhor checkpoint, com \BestLayers{} camadas e
+\BestEpochs{} épocas, elevou essas métricas para \BestValChrf{} e
+\BestValBleu, respectivamente. O ganho absoluto de chrF++ foi 14,30 pontos,
+aproximadamente 5,18 vezes a baseline. A Tabela~\ref{tab:ablacao} mostra que o
+desempenho não cresce monotonicamente com épocas: para cinco camadas, a quinta
+época recua em relação à quarta; para quatro camadas, o mesmo ocorre após a
+quarta época. Isso justifica selecionar checkpoint, não apenas profundidade.
+
+\begin{table}[t]
+\caption{Macro chrF++ na grade de ablação (semente 13).}
+\label{tab:ablacao}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{crrrrr}
+\toprule
+Camadas & Ép. 1 & Ép. 2 & Ép. 3 & Ép. 4 & Ép. 5 \\
+\midrule
+1 & 5,17 & 3,80 & 5,72 & 5,63 & 6,96 \\
+2 & 6,02 & 4,76 & 7,09 & 9,36 & 10,81 \\
+3 & 8,22 & 6,96 & 10,62 & 11,82 & 12,31 \\
+4 & 7,55 & 9,00 & 13,22 & 16,85 & 15,78 \\
+5 & 7,82 & 10,07 & 14,38 & \textbf{17,72} & 17,21 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\columnwidth,
+    height=0.72\columnwidth,
+    xlabel={Época}, ylabel={Macro chrF++},
+    xmin=1, xmax=5, xtick={1,2,3,4,5},
+    grid=major, legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
+]
+\addplot coordinates {(1,5.1721)(2,3.7998)(3,5.7243)(4,5.6291)(5,6.9647)};
+\addlegendentry{1 camada}
+\addplot coordinates {(1,6.0229)(2,4.7563)(3,7.0872)(4,9.3628)(5,10.8107)};
+\addlegendentry{2 camadas}
+\addplot coordinates {(1,8.2233)(2,6.9587)(3,10.6171)(4,11.8192)(5,12.3090)};
+\addlegendentry{3 camadas}
+\addplot coordinates {(1,7.5500)(2,9.0038)(3,13.2165)(4,16.8533)(5,15.7764)};
+\addlegendentry{4 camadas}
+\addplot[very thick] coordinates {(1,7.8220)(2,10.0678)(3,14.3763)(4,17.7211)(5,17.2069)};
+\addlegendentry{5 camadas}
+\end{axis}
+\end{tikzpicture}
+\caption{Efeito conjunto da profundidade seletiva e do número de épocas.}
+\label{fig:ablacao}
+\end{figure}
+
+No melhor ponto, constituição alcançou chrF++ \BestConstChrf{} e spBLEU
+\BestConstBleu, enquanto fala alcançou \BestFalaChrf{} e \BestFalaBleu. A
+vantagem em fala sugere que a cobertura do treino e o comprimento menor das
+sentenças favorecem esse domínio. O resultado constitucional inferior também é
+compatível com terminologia jurídica rara e sentenças mais longas, mas uma
+análise de erros é necessária antes de atribuir causalidade.
+
+Cinco camadas treinam 4.587.520 parâmetros LoRA, contra 33.030.144 quando os
+adaptadores cobrem as 36 camadas, redução aproximada de 86,1\% nos parâmetros
+treináveis. A ablação, isoladamente, mostra que a intervenção seletiva é capaz
+de aprender a tarefa muito além da baseline; ela ainda não demonstra equivalência
+com LoRA total, objetivo reservado à confirmação.
+
+\subsection{Confirmação em três sementes}
+
+No conjunto de teste, a base alcançou macro chrF++ \BaseTestChrf{} e spBLEU
+\BaseTestBleu. O LoRA em 36 camadas elevou os resultados para
+$\AllMeanChrf\mathbin{\pm}\AllStdChrf$ e
+$\AllMeanBleu\mathbin{\pm}\AllStdBleu$, enquanto o LoRA seletivo obteve
+$\SelMeanChrf\mathbin{\pm}\SelStdChrf$ e
+$\SelMeanBleu\mathbin{\pm}\SelStdBleu$ (Tabela~\ref{tab:confirmacao}). O
+desvio-padrão é amostral entre as três sementes. Não houve sobreposição: o
+pior resultado do LoRA total (27,7246 chrF++; 9,4758 spBLEU) ainda superou o
+melhor resultado seletivo (16,0275; 2,9543).
+
+\begin{table}[t]
+\caption{Confirmação no teste. Média $\pm$ desvio-padrão em três sementes para
+condições treinadas.}
+\label{tab:confirmacao}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+Condição & Macro chrF++ & Macro spBLEU \\
+\midrule
+Base & \BaseTestChrf & \BaseTestBleu \\
+LoRA 36 camadas & \AllMeanChrf{} $\pm$ \AllStdChrf & \AllMeanBleu{} $\pm$ \AllStdBleu \\
+LoRA 5 camadas & \SelMeanChrf{} $\pm$ \SelStdChrf & \SelMeanBleu{} $\pm$ \SelStdBleu \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Comportamento por domínio e custo}
+
+Por domínio, o LoRA total atingiu chrF++
+$\AllConstChrf\mathbin{\pm}\AllConstChrfStd$ na constituição e
+$\AllFalaChrf\mathbin{\pm}\AllFalaChrfStd$ na fala; o seletivo alcançou
+$\SelConstChrf\mathbin{\pm}\SelConstChrfStd$ e
+$\SelFalaChrf\mathbin{\pm}\SelFalaChrfStd$, respectivamente. A vantagem do
+ajuste total ocorreu em ambos os domínios e nas duas métricas. Logo, a diferença
+não é pequena o bastante para sustentar desempenho comparável. Nenhum novo
+hiperparâmetro foi escolhido depois da abertura do teste.
+
+A Figura~\ref{fig:dominios} explicita que a ordenação global não é causada
+por um único tipo de texto. Em relação à base, o seletivo ganha 9,54 pontos
+de chrF++ na constituição e 13,69 na fala; o ajuste total ganha 19,61 e 32,70
+pontos, respectivamente. A distância entre LoRA total e seletivo é, portanto,
+10,07 pontos no primeiro domínio e 19,01 no segundo. O ajuste distribuído
+parece especialmente importante na fala: é nela que o LoRA total alcança seu
+melhor resultado e abre a maior vantagem.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\columnwidth,
+    height=0.62\columnwidth,
+    ylabel={chrF++},
+    symbolic x coords={Base,Seletivo,Total},
+    xtick=data,
+    ymin=0, ymax=40,
+    bar width=7pt,
+    grid=major,
+    legend style={font=\scriptsize,at={(0.5,1.02)},anchor=south,legend columns=2},
+]
+\addplot coordinates {(Base,4.7529) (Seletivo,14.2958) (Total,24.3660)};
+\addplot coordinates {(Base,2.3361) (Seletivo,16.0214) (Total,35.0344)};
+\legend{Constituição,Fala}
+\end{axis}
+\end{tikzpicture}
+\caption{chrF++ no teste por domínio. Condições treinadas mostram a média
+de três sementes; a base é executada uma vez por ser determinística.}
+\label{fig:dominios}
+\end{figure}
+
+O spBLEU apresenta o mesmo padrão. Na constituição, base, seletivo e total
+obtêm 0,1187, $\SelConstBleu\mathbin{\pm}\SelConstBleuStd$ e
+$\AllConstBleu\mathbin{\pm}\AllConstBleuStd$; na fala, 0,0754,
+$\SelFalaBleu\mathbin{\pm}\SelFalaBleuStd$ e
+$\AllFalaBleu\mathbin{\pm}\AllFalaBleuStd$. Os valores absolutos ainda são
+baixos, sobretudo no texto constitucional, e impedem interpretar mesmo a melhor
+condição como sistema pronto para uso. A maior pontuação na fala pode estar
+associada a sentenças mais curtas e a expressões recorrentes, enquanto o domínio
+jurídico exige preservar estruturas longas e terminologia especializada. Como
+comprimento, fonte e domínio variam simultaneamente, essa explicação permanece
+uma hipótese, não uma relação causal demonstrada.
+
+O seletivo treinou 4.587.520 parâmetros em \SelTrainHours{} h por semente, em
+média, contra 33.030.144 parâmetros e \AllTrainHours{} h do LoRA total. Isso
+corresponde a 86,1\% menos parâmetros treináveis e \TimeReduction{} menos tempo
+de treinamento. O pico de memória alocada caiu apenas de aproximadamente 5,66
+para 5,40 GB, pois os pesos quantizados da base, ativações e estados comuns
+dominam essa medida.
+
+\begin{table}[t]
+\caption{Resultados e tempo de treino por semente no teste.}
+\label{tab:sementes}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Condição & Sem. & chrF++ & spBLEU & Horas \\
+\midrule
+\multirow{3}{*}{LoRA 36}
+ & 13  & 29,8766 & 11,4234 & 4,20 \\
+ & 42  & 31,4995 & 13,1530 & 4,18 \\
+ & 101 & 27,7246 &  9,4758 & 4,12 \\
+\midrule
+\multirow{3}{*}{LoRA 5}
+ & 13  & 16,0275 & 2,9543 & 2,47 \\
+ & 42  & 13,8126 & 1,8471 & 2,48 \\
+ & 101 & 15,6357 & 2,6678 & 2,50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Análise qualitativa}
+
+Foi feita uma inspeção exploratória das 333 saídas da semente 13, mantida
+para as duas condições. Não houve respostas vazias nem explicações indevidas.
+A base copiou exatamente a fonte em português em 29 casos; isso ocorreu uma
+vez com LoRA total e nenhuma com o seletivo. Uma heurística de degeneração
+(saída longa com baixa diversidade lexical, token dominante ou comprimento
+quatro vezes maior que a referência) marcou 103 saídas da base, 11 do LoRA
+total e 78 do seletivo. Saídas menores que 40\% da referência, possíveis
+omissões, foram 2, 3 e 6, respectivamente. Esses indicadores servem para
+triagem, não substituem julgamento de um falante.
+
+\begin{table*}[t]
+\caption{Exemplos cotidianos do conjunto de fala na semente 13. Os IDs foram
+abreviados pela coleção, papel do falante e sufixo numérico; reticências indicam
+repetição truncada somente para apresentação.}
+\label{tab:qualitativa}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{0.17\textwidth}p{0.18\textwidth}p{0.18\textwidth}p{0.18\textwidth}p{0.18\textwidth}@{}}
+\toprule
+Fonte (ID) & Referência & Base & LoRA 36 & LoRA 5 \\
+\midrule
+beija flor fica no meio, embaixo da onça (\texttt{Concurso-P2-8138}) &
+wainãbi upita piterupi, yawarate wirupi &
+bɛja fɔr ɣi̱kɛ ɣi̱kɛ\ldots &
+wainãbi upitá piterupi, yawarate wírupi &
+wainã uiku pitera pite, iwa yane yawarate \\
+\addlinespace
+lugar do fogo? (\texttt{\ldots P2\_41810}) &
+tata rẽda? & lɔrɔ dɔ fɔgɔ? & tata rẽda? & tata rẽda? \\
+\addlinespace
+achei um gato bonito (\texttt{Maptask-P1-88216}) &
+awasẽ yepe pixana purãga & kɛti ɛn ɛn ɛn\ldots &
+awasemu yepe pixana purãga & pixana miri pixana purãga \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+A Tabela~\ref{tab:qualitativa} mostra três padrões em enunciados cotidianos.
+Primeiro, ambos os ajustes eliminam a repetição fonética da base e recuperam
+vocabulário em Nheengatu. Segundo, em frases curtas, o seletivo pode coincidir
+exatamente com a referência. Terceiro, em ``achei um gato bonito'', ele preserva
+os conceitos de gato e beleza, mas omite o evento de encontrar, enquanto o LoRA
+total se aproxima mais da referência. Há também variação ortográfica e escolhas
+lexicais distintas; sem avaliação humana, elas não devem ser tratadas
+automaticamente como erro linguístico. O conjunto confirma, contudo, que a
+diferença agregada não decorre somente de pontuação: repetição e perda de
+conteúdo são visivelmente mais frequentes no ajuste seletivo.
+
+\section{Discussão}
+
+\subsection{Interpretação do resultado principal}
+
+Os resultados sustentam parcialmente a hipótese de que as camadas finais
+oferecem uma região eficiente de adaptação. Há tendência clara de melhora
+quando a profundidade cresce de uma para cinco camadas, e a melhor configuração
+usa somente 13,9\% dos parâmetros LoRA da condição de 36 camadas. Ela supera a
+base em 11,61 pontos de chrF++ no teste e reduz custo. Entretanto, o LoRA total
+abre mais 14,54 pontos sobre o seletivo; eficiência, neste caso, não implica
+equivalência.
+
+A tarefa revela, assim, um limite da transferência direta. O LinguaMap otimiza
+controle da língua em tarefas cujo conteúdo já é solucionável pelo modelo. Aqui,
+o modelo precisa adquirir correspondências lexicais e estruturais pouco
+presentes no pré-treinamento. A ampla vantagem das 36 camadas é compatível com a
+interpretação de que camadas finais ajudam a controlar a forma da saída, mas o
+aprendizado tradutório para Nheengatu requer mudanças mais distribuídas. Trata-se
+de uma inferência experimental para este modelo e corpus, não de uma localização
+causal definitiva.
+
+\subsection{Eficiência e estabilidade}
+
+A Tabela~\ref{tab:sementes} evidencia que a conclusão não depende de uma semente
+isolada. A ordenação entre as condições permaneceu invariável, embora a fala tenha
+apresentado maior dispersão que a constituição. Isso pode decorrer do menor
+número de sentenças de fala (115), de variação conversacional ou de maior
+sensibilidade do vocabulário aprendido à inicialização dos adaptadores. Com apenas
+três sementes, não se pretende estimar precisamente a distribuição de resultados;
+a separação completa observada oferece, contudo, evidência mais forte que a
+comparação de execuções únicas.
+
+O ganho de custo também precisa ser qualificado. Reduzir 86,1\% dos parâmetros
+LoRA diminuiu o tempo em 40,4\%, e não na mesma proporção, porque tokenização,
+passagem pela base quantizada, ativações e geração de checkpoints continuam
+necessárias. De modo semelhante, a pequena diferença no pico de memória mostra
+que a seleção de camadas é mais atraente para reduzir o tamanho do adaptador e
+o custo de retropropagação do que para acomodar o modelo em uma GPU muito menor.
+Existe, portanto, um compromisso prático: cinco camadas constituem uma opção
+barata e muito superior à base, mas 36 camadas são necessárias quando qualidade
+de tradução é o critério prioritário neste protocolo.
+
+\subsection{Ameaças à validade e uso responsável}
+
+Quanto à validade interna, a ablação empregou uma única semente para limitar o
+custo e escolheu cinco camadas na fronteira superior da grade. Não se sabe se
+uma configuração intermediária acima de cinco camadas ofereceria melhor relação
+entre custo e qualidade. Os controles planejados de 9 e 18 camadas foram adiados
+e não podem ser inferidos dos pontos existentes. Em contrapartida, a escolha de
+camadas e épocas foi congelada antes do teste, a decodificação foi determinística
+e as três sementes de confirmação seguiram a mesma configuração.
+
+Na validade de construto, chrF++ é sensível à morfologia e adequado ao baixo
+recurso, mas pode premiar sobreposição superficial; spBLEU também depende de uma
+única referência. Variações ortográficas ou traduções semanticamente aceitáveis
+podem receber pontuação baixa. A macro média dá peso igual aos dois domínios,
+apesar das contagens diferentes, uma decisão explícita para impedir que o texto
+constitucional domine a seleção. A triagem qualitativa ajuda a identificar cópia,
+repetição e omissão, mas não equivale a avaliação humana de adequação e fluência.
+
+Na validade externa, os resultados cobrem apenas Qwen3-4B, quantização NF4,
+uma direção de tradução e uma composição específica do NheengatuMT. A exclusão
+de cinco exemplos longos e a heterogeneidade de fontes, registros e ortografias
+também limitam generalizações. Não se deve concluir que camadas finais sejam
+insuficientes para toda língua de poucos recursos, somente que cinco camadas
+não foram comparáveis às 36 neste experimento.
+
+Por fim, as saídas contêm repetições, omissões e terminologia incerta. O sistema
+não deve ser apresentado como tradutor pronto para documentos jurídicos,
+educação ou comunicação comunitária sem revisão de falantes e participação das
+comunidades envolvidas. O valor do estudo é experimental: tornar mensurável e
+reproduzível um compromisso computacional, não certificar correção linguística.
+
+\section{Conclusão}
+
+Este trabalho propôs uma adaptação do LinguaMap para tradução
+português--Nheengatu com QLoRA seletivo no Qwen3-4B. O pipeline reproduzível
+auditou os dados, mascarou a perda do prompt, validou a localização real dos
+adaptadores, preservou o teste durante a seleção e avaliou 25 combinações de
+camadas e épocas. A ablação selecionou as últimas \BestLayers{} camadas por
+\BestEpochs{} épocas, elevando macro chrF++ de \BaseValChrf{} para
+\BestValChrf{} na validação com 86,1\% menos parâmetros LoRA que a configuração
+de 36 camadas.
+
+A resposta definitiva à pergunta de pesquisa é: \ConclusionVerdict. O ajuste
+nas cinco camadas finais não alcançou desempenho comparável ao LoRA em
+36 camadas: obteve $\SelMeanChrf\mathbin{\pm}\SelStdChrf$ contra
+$\AllMeanChrf\mathbin{\pm}\AllStdChrf$ chrF++ e
+$\SelMeanBleu\mathbin{\pm}\SelStdBleu$ contra
+$\AllMeanBleu\mathbin{\pm}\AllStdBleu$ spBLEU. Ainda assim, superou fortemente
+a base, usou 86,1\% menos parâmetros LoRA e reduziu o tempo de treinamento em
+\TimeReduction. A vantagem do LoRA total apareceu tanto na constituição quanto
+na fala e em todas as sementes, reforçando que o ganho de eficiência envolve uma
+perda substancial de qualidade neste regime.
+
+Independentemente do desfecho comparativo, o estudo fornece uma avaliação nova
+da hipótese de localização linguística em uma língua indígena brasileira e em
+uma tarefa não coberta pelo artigo-base da ICLR 2026. Experimentos futuros devem
+completar os controles de 9 e 18 camadas, testar outro modelo aberto, incorporar
+avaliação humana por falantes e explorar terminologia e empacotamento de
+sequências sem alterar o protocolo de teste já fixado.
+
+\balance
+\begin{thebibliography}{99}
+
+\bibitem{tamo2026}
+TAMO, J. Ben; CARLANDER-REUTERFELT, Daniel; RUBIN, Jonathan; POLIANNIKOV,
+Oleg; HONG, Dezhi; WANG, Mingxian. \textit{LinguaMap: Which Layers of LLMs
+Speak Your Language and How to Tune Them?} In: INTERNATIONAL CONFERENCE ON
+LEARNING REPRESENTATIONS, 14., 2026. Proceedings [...]. 2026. Disponível em:
+\url{https://proceedings.iclr.cc/paper_files/paper/2026/hash/00295cede6e1600d344b5cd6d9fd4640-Abstract-Conference.html}.
+Acesso em: 7 dez. 2026.
+
+\bibitem{hu2022}
+HU, Edward J.; SHEN, Yelong; WALLIS, Phillip; ALLEN-ZHU, Zeyuan; LI, Yuanzhi;
+WANG, Shean; WANG, Lu; CHEN, Weizhu. \textit{LoRA: Low-Rank Adaptation of
+Large Language Models}. In: INTERNATIONAL CONFERENCE ON LEARNING
+REPRESENTATIONS, 10., 2022. Proceedings [...]. 2022. Disponível em:
+\url{https://openreview.net/forum?id=nZeVKeeFYf9}. Acesso em: 7 dez. 2026.
+
+\bibitem{dettmers2023}
+DETTMERS, Tim; PAGNONI, Artidoro; HOLTZMAN, Ari; ZETTLEMOYER, Luke.
+\textit{QLoRA: Efficient Finetuning of Quantized LLMs}. In: ADVANCES IN NEURAL
+INFORMATION PROCESSING SYSTEMS, 36., 2023. Proceedings [...]. 2023.
+DOI: 10.52202/075280-0441.
+
+\bibitem{yang2025}
+YANG, An et al. \textit{Qwen3 Technical Report}. arXiv preprint
+arXiv:2505.09388, 2025. Disponível em:
+\url{https://arxiv.org/abs/2505.09388}. Acesso em: 7 dez. 2026.
+
+\bibitem{carraro2026}
+CARRARO, Fabrício; ZEVALLOS, Rodolfo Joel; SOUZA, Rodrigo Gonçalves de;
+SILVA, Caio Henrique Faustino da; ORTEGA, John E. \textit{The Constitution
+Speaks Nheengatu: An Open MT System and Reproducible Corpus Pipeline for the
+Amazonian Língua Geral}. In: CONFERENCE ON MACHINE TRANSLATION, 11., 2026.
+Proceedings [...]. p. 47--63, 2026. Disponível em:
+\url{https://arxiv.org/abs/2610.14760}. Acesso em: 7 dez. 2026.
+
+\bibitem{lima2026}
+LIMA, Lucas Gabriel de Oliveira. \textit{LinguaMap para Nheengatu: adaptação
+eficiente do Qwen3-4B para tradução português--Nheengatu}. GitHub, 2026.
+Disponível em:
+\url{https://github.com/lucasdbr05/linguamap-nheengatu}.
+Acesso em: 7 dez. 2026.
+
+\bibitem{popovic2017}
+POPOVIĆ, Maja. \textit{chrF++: Words Helping Character N-grams}. In: CONFERENCE
+ON MACHINE TRANSLATION, 2., 2017. Proceedings [...]. Copenhagen: Association
+for Computational Linguistics, 2017. p. 612--618.
+DOI: 10.18653/v1/W17-4770.
+
+\bibitem{post2018}
+POST, Matt. \textit{A Call for Clarity in Reporting BLEU Scores}. In:
+CONFERENCE ON MACHINE TRANSLATION, 3., 2018. Proceedings [...]. Brussels:
+Association for Computational Linguistics, 2018. p. 186--191.
+DOI: 10.18653/v1/W18-6319.
+
+\end{thebibliography}
+
+\end{document}
