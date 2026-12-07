@@ -67,5 +67,4 @@ uv run linguamap-nheengatu train \
 
 Checkpoints, predicoes e metricas ficam em disco persistente sob `runs/` e
 `checkpoints/`; esses diretorios nao sao versionados. Resultados tabulares
-consolidados, pequenos e sem copias do corpus ficam em `results/`. Consulte
-`PLAN.md` para o protocolo e as regras de selecao.
+consolidados, pequenos e sem copias do corpus ficam em `results/`. 
