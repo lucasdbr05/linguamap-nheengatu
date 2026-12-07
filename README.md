@@ -3,6 +3,9 @@
 Pipeline reprodutivel para comparar o modelo-base Qwen3-4B, LoRA em todas as
 camadas e LoRA seletivo nas camadas finais em traducao portugues -> Nheengatu.
 
+Repositorio publico da implementacao:
+<https://github.com/lucasdbr05/linguamap-nheengatu>.
+
 O desenho experimental esta descrito em `PLAN.md`. O corpus vem do projeto
 [NheengatuMT](https://github.com/fabriciocarraro/NheengatuMT) e preserva suas
 divisoes oficiais, proveniencia e restricoes de licenca.
@@ -63,5 +66,6 @@ uv run linguamap-nheengatu train \
 ```
 
 Checkpoints, predicoes e metricas ficam em disco persistente sob `runs/` e
-`checkpoints/`; esses diretorios nao sao versionados. Consulte `PLAN.md` para o
-protocolo e as regras de selecao.
+`checkpoints/`; esses diretorios nao sao versionados. Resultados tabulares
+consolidados, pequenos e sem copias do corpus ficam em `results/`. Consulte
+`PLAN.md` para o protocolo e as regras de selecao.

@@ -1,0 +1,11 @@
+{
+  "files": {
+    "train.por-yrl.jsonl": {"records": 8880, "source_length": {"median_words": 9.0, "p95_words": 34, "max_words": 749}, "target_length": {"median_words": 7.0, "p95_words": 30, "max_words": 126}},
+    "dev_const.por-yrl.jsonl": {"records": 233, "source_length": {"median_words": 17, "p95_words": 51, "max_words": 100}, "target_length": {"median_words": 15, "p95_words": 48, "max_words": 89}},
+    "dev_fala.por-yrl.jsonl": {"records": 116, "source_length": {"median_words": 4.0, "p95_words": 11, "max_words": 16}, "target_length": {"median_words": 4.0, "p95_words": 9, "max_words": 15}},
+    "test_const.por-yrl.jsonl": {"records": 218, "source_length": {"median_words": 14.5, "p95_words": 49, "max_words": 74}, "target_length": {"median_words": 13.0, "p95_words": 38, "max_words": 75}},
+    "test_fala.por-yrl.jsonl": {"records": 115, "source_length": {"median_words": 5, "p95_words": 16, "max_words": 22}, "target_length": {"median_words": 4, "p95_words": 12, "max_words": 16}}
+  },
+  "train_groups": {"avila2021": 2745, "catecismo1944": 23, "constituicao": 2031, "refubium_fala": 1156, "rm_tycho": 441, "treebank_ud": 2484},
+  "leakage": {"exact_ids": 0, "exact_pairs": 0, "constitution_articles_train_vs_evaluation": 0, "speech_session_groups_train_vs_evaluation": 0}
+}
